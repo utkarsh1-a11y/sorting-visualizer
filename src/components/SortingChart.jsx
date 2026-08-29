@@ -1,4 +1,4 @@
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, useState } from "react";
 
 import { SortingContext } from "../contexts/SortingContext";
 import algorithmInfos from "../data/algorithmInfos";
@@ -7,14 +7,54 @@ function SortingChart() {
   const {
     sortingState,
     generateSortingArray,
+    setCustomArray,
+    resetArray,
     startVisualizing,
+    togglePause,
+    nextStep,
+    toggleStepMode,
     changeSortingSpeed,
     changeAlgorithm,
+    minArraySize,
+    maxArraySize,
   } = useContext(SortingContext);
+
+  const [customInput, setCustomInput] = useState("");
+  const [customError, setCustomError] = useState("");
 
   useEffect(() => {
     generateSortingArray();
   }, []);
+
+  const handleArraySizeChange = (e) => {
+    generateSortingArray(parseInt(e.target.value, 10));
+  };
+
+  const handleApplyCustomArray = () => {
+    const values = customInput
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0)
+      .map(Number);
+
+    if (values.length < 2) {
+      setCustomError("Enter at least 2 comma-separated numbers.");
+      return;
+    }
+    if (values.length > maxArraySize) {
+      setCustomError(`Enter at most ${maxArraySize} numbers.`);
+      return;
+    }
+    if (values.some((v) => !Number.isFinite(v) || v < 0)) {
+      setCustomError(
+        "Only non-negative numbers are allowed, e.g. 5, 12, 40, 8",
+      );
+      return;
+    }
+
+    setCustomError("");
+    setCustomArray(values);
+  };
 
   return (
     <div className="mt-4 mb-4 flex flex-col items-center">
@@ -22,8 +62,9 @@ function SortingChart() {
 
       <div className="flex flex-wrap justify-center gap-3 mb-6">
         <button
+          disabled={sortingState.sorting}
           onClick={() => changeAlgorithm("bubble_sort")}
-          className={`bg-carbon text-white px-5 py-3 rounded-3xl ${
+          className={`bg-carbon text-white px-5 py-3 rounded-3xl disabled:opacity-50 disabled:cursor-default ${
             sortingState.algorithm === "bubble_sort"
               ? "bg-turquoise-dark"
               : "hover:bg-carbon-light"
@@ -32,8 +73,9 @@ function SortingChart() {
           Bubble Sort
         </button>
         <button
+          disabled={sortingState.sorting}
           onClick={() => changeAlgorithm("insertion_sort")}
-          className={`bg-carbon text-white px-5 py-3 rounded-3xl ${
+          className={`bg-carbon text-white px-5 py-3 rounded-3xl disabled:opacity-50 disabled:cursor-default ${
             sortingState.algorithm === "insertion_sort"
               ? "bg-turquoise-dark"
               : "hover:bg-carbon-light"
@@ -42,8 +84,9 @@ function SortingChart() {
           Insertion Sort
         </button>
         <button
+          disabled={sortingState.sorting}
           onClick={() => changeAlgorithm("selection_sort")}
-          className={`bg-carbon text-white px-5 py-3 rounded-3xl ${
+          className={`bg-carbon text-white px-5 py-3 rounded-3xl disabled:opacity-50 disabled:cursor-default ${
             sortingState.algorithm === "selection_sort"
               ? "bg-turquoise-dark"
               : "hover:bg-carbon-light"
@@ -52,8 +95,9 @@ function SortingChart() {
           Selection Sort
         </button>
         <button
+          disabled={sortingState.sorting}
           onClick={() => changeAlgorithm("merge_sort")}
-          className={`bg-carbon text-white px-5 py-3 rounded-3xl ${
+          className={`bg-carbon text-white px-5 py-3 rounded-3xl disabled:opacity-50 disabled:cursor-default ${
             sortingState.algorithm === "merge_sort"
               ? "bg-turquoise-dark"
               : "hover:bg-carbon-light"
@@ -62,8 +106,9 @@ function SortingChart() {
           Merge Sort
         </button>
         <button
+          disabled={sortingState.sorting}
           onClick={() => changeAlgorithm("quick_sort")}
-          className={`bg-carbon text-white px-5 py-3 rounded-3xl ${
+          className={`bg-carbon text-white px-5 py-3 rounded-3xl disabled:opacity-50 disabled:cursor-default ${
             sortingState.algorithm === "quick_sort"
               ? "bg-turquoise-dark"
               : "hover:bg-carbon-light"
@@ -74,39 +119,73 @@ function SortingChart() {
       </div>
 
       <div className="max-w-3xl w-full">
-        <div className="mb-4 chart-container">
+        <div
+          className="mb-4 chart-container"
+          style={{ "--bar-count": sortingState.array.length || 1 }}
+        >
           <div className="base"></div>
           {sortingState.array.map((bar, i) => (
             <div key={i} className="bar-container">
               <div
                 className={`select-none bar bar-${bar.state}`}
-                style={{ height: `${Math.floor((bar.value / 1000) * 100)}%` }}
+                style={{
+                  height: `${Math.floor((bar.value / sortingState.maxValue) * 100)}%`,
+                }}
               >
-                <p
-                  className={`pl-1.5 ${bar.state === "idle" ? "text-[#B1D2CF]" : "text-[#D8B7BE]"}`}
-                >
-                  {bar.value}
-                </p>
+                {sortingState.array.length <= 30 && (
+                  <p
+                    className={
+                      bar.state === "idle" ? "text-[#B1D2CF]" : "text-[#D8B7BE]"
+                    }
+                  >
+                    {bar.value}
+                  </p>
+                )}
               </div>
             </div>
           ))}
         </div>
 
-        <div className="flex items-center gap-4 max-w-3xl mb-8">
+        {/* Start / Pause / Resume / Step / Reset controls */}
+        <div className="flex flex-wrap items-center gap-4 max-w-3xl mb-4">
+          {sortingState.sorting && sortingState.stepMode ? (
+            <button
+              onClick={nextStep}
+              className="px-4 py-2 push-btn text-white-light"
+            >
+              Next Step
+            </button>
+          ) : sortingState.sorting ? (
+            <button
+              onClick={togglePause}
+              className="px-4 py-2 push-btn text-white-light"
+            >
+              {sortingState.paused ? "Resume" : "Pause"}
+            </button>
+          ) : (
+            <button
+              onClick={startVisualizing}
+              className="px-4 py-2 push-btn text-white-light"
+            >
+              Start
+            </button>
+          )}
+
           <button
-            disabled={sortingState.sorting}
-            onClick={startVisualizing}
-            className="px-4 py-2 push-btn text-white-light disabled:brightness-75"
+            onClick={resetArray}
+            className="text-white-light hover:brightness-125"
           >
-            Start
+            Reset
           </button>
+
           <button
             disabled={sortingState.sorting}
             onClick={() => generateSortingArray()}
-            className="text-white-light disabled:brightness-75"
+            className="text-white-light disabled:brightness-75 disabled:cursor-default"
           >
             New Array
           </button>
+
           <select
             disabled={sortingState.sorting}
             onChange={changeSortingSpeed}
@@ -117,6 +196,75 @@ function SortingChart() {
             <option value="normal">Normal</option>
             <option value="fast">Fast</option>
           </select>
+        </div>
+
+        {/* Comparison / swap counters + step-mode toggle */}
+        <div className="flex flex-wrap items-center gap-4 max-w-3xl mb-4 text-sm">
+          <span className="bg-carbon px-3 py-1.5 rounded-md">
+            Comparisons:{" "}
+            <span className="font-bold">{sortingState.comparisons}</span>
+          </span>
+          <span className="bg-carbon px-3 py-1.5 rounded-md">
+            Swaps: <span className="font-bold">{sortingState.swaps}</span>
+          </span>
+          {sortingState.sorted && (
+            <span className="bg-turquoise-dark px-3 py-1.5 rounded-md">
+              Sorted!
+            </span>
+          )}
+
+          <label className="ml-auto flex items-center gap-2 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={sortingState.stepMode}
+              disabled={sortingState.sorting}
+              onChange={toggleStepMode}
+              className="cursor-pointer disabled:cursor-default accent-turquoise-dark"
+            />
+            Step-by-step mode
+          </label>
+        </div>
+
+        {/* Array size control */}
+        <div className="flex items-center gap-4 max-w-3xl mb-4">
+          <label htmlFor="array-size" className="whitespace-nowrap">
+            Array Size:{" "}
+            <span className="font-bold">{sortingState.arraySize}</span>
+          </label>
+          <input
+            id="array-size"
+            type="range"
+            min={minArraySize}
+            max={maxArraySize}
+            value={sortingState.arraySize}
+            disabled={sortingState.sorting}
+            onChange={handleArraySizeChange}
+            className="w-full accent-turquoise-dark cursor-pointer disabled:cursor-default"
+          />
+        </div>
+
+        {/* Custom array input */}
+        <div className="flex flex-col gap-2 max-w-3xl mb-8">
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              type="text"
+              disabled={sortingState.sorting}
+              value={customInput}
+              onChange={(e) => setCustomInput(e.target.value)}
+              placeholder="Custom array, e.g. 5, 12, 40, 8, 21"
+              className="flex-1 min-w-[220px] bg-carbon px-3 py-2 rounded-md outline-none focus:ring ring-turquoise-dark disabled:brightness-75 disabled:cursor-default"
+            />
+            <button
+              disabled={sortingState.sorting}
+              onClick={handleApplyCustomArray}
+              className="bg-carbon px-4 py-2 rounded-md hover:bg-carbon-light transition-all disabled:brightness-75 disabled:cursor-default"
+            >
+              Set Array
+            </button>
+          </div>
+          {customError && (
+            <p className="text-[#FE1F4E] text-sm">{customError}</p>
+          )}
         </div>
 
         <div className="w-full h-0.5 bg-carbon-light mb-4" />
